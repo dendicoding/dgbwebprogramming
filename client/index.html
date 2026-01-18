@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sports Fields & Tournaments</title>
+    <link rel="stylesheet" href="css/liquid-glass.css">
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.3.4/dist/vue.global.js"></script>
+</head>
+<body>
+    <div id="app">
+        <!-- Navigation -->
+        <nav class="navbar">
+            <div class="container">
+                <h1 class="logo">⚽ Sports Manager</h1>
+                <button class="nav-toggle" @click="navOpen = !navOpen" aria-label="Toggle navigation">
+                    {{ navOpen ? '✕' : '☰' }}
+                </button>
+                <div class="nav-links" :class="{ active: navOpen }">
+                    <a href="#" @click.prevent="currentView = 'fields'; navOpen = false" :class="{ 'nav-active': currentView === 'fields' }">🏟️ Fields</a>
+                    <a href="#" @click.prevent="currentView = 'tournaments'; navOpen = false" :class="{ 'nav-active': currentView === 'tournaments' }">🏆 Tournaments</a>
+                    <a href="#" @click.prevent="currentView = 'teams'; navOpen = false" :class="{ 'nav-active': currentView === 'teams' }">⚽ Teams</a>
+                    <a href="#" @click.prevent="currentView = 'players'; navOpen = false" :class="{ 'nav-active': currentView === 'players' }">👤 Players</a>
+                    <a href="#" @click.prevent="currentView = 'users'; navOpen = false" :class="{ 'nav-active': currentView === 'users' }">👥 Users</a>
+                    <div v-if="user">
+                        <span class="user-name">👤 {{ user.name }} {{ user.surname }}</span>
+                        <button @click="logout(); navOpen = false" class="btn btn-small">🚪 Logout</button>
+                    </div>
+                    <div v-else>
+                        <button @click="currentView = 'login'; navOpen = false" class="btn btn-small">🔑 Login</button>
+                        <button @click="currentView = 'signup'; navOpen = false" class="btn btn-small btn-primary">📝 Sign Up</button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="container">
+            <!-- Login View -->
+            <div v-if="currentView === 'login'" class="auth-form">
+                <h2>🔑 Login</h2>
+                <form @submit.prevent="login">
+                    <div class="form-group">
+                        <label for="login-username">👤 Username:</label>
+                        <input id="login-username" v-model="loginForm.username" type="text" required placeholder="Enter your username">
+                    </div>
+                    <div class="form-group">
+                        <label for="login-password">🔒 Password:</label>
+                        <input id="login-password" v-model="loginForm.password" type="password" required placeholder="Enter your password">
+                    </div>
+                    <button type="submit" class="btn btn-primary">✅ Sign In</button>
+                    <p class="error" v-if="error">{{ error }}</p>
+                </form>
+            </div>
+
+            <!-- Signup View -->
+            <div v-if="currentView === 'signup'" class="auth-form">
+                <h2>📝 Registration</h2>
+                <form @submit.prevent="signup">
+                    <div class="form-group">
+                        <label for="signup-username">👤 Username:</label>
+                        <input id="signup-username" v-model="signupForm.username" type="text" required placeholder="Choose a username">
+                    </div>
+                    <div class="form-group">
+                        <label for="signup-password">🔒 Password:</label>
+                        <input id="signup-password" v-model="signupForm.password" type="password" required placeholder="Create a password">
+                    </div>
+                    <div class="form-group">
+                        <label for="signup-name">✏️ First Name:</label>
+                        <input id="signup-name" v-model="signupForm.name" type="text" required placeholder="Your first name">
+                    </div>
+                    <div class="form-group">
+                        <label for="signup-surname">✏️ Last Name:</label>
+                        <input id="signup-surname" v-model="signupForm.surname" type="text" required placeholder="Your last name">
+                    </div>
+                    <button type="submit" class="btn btn-primary">✅ Sign Up</button>
+                    <p class="error" v-if="error">{{ error }}</p>
+                </form>
+            </div>
+
+            <!-- Fields View -->
+            <div v-if="currentView === 'fields'">
+                <h2>🏟️ Sports Fields</h2>
+                <div class="search-bar">
+                    <input 
+                        v-model="searchQuery" 
+                        @input="searchFields" 
+                        type="text" 
+                        placeholder="🔍 Search fields by name, sport or address..."
+                        class="search-input">
+                </div>
+                
+                <div class="grid">
+                    <div v-for="field in fields" :key="field.id" class="card">
+                        <h3>🏟️ {{ field.name }}</h3>
+                        <p><strong>{{ getSportIcon(field.sport) }} Sport:</strong> {{ getSportName(field.sport) }}</p>
+                        <p><strong>📍 Address:</strong> {{ field.address }}</p>
+                        <button @click="viewFieldDetails(field.id)" class="btn btn-primary">📅 View Availability</button>
+                    </div>
+                </div>
+
+                <!-- Field Details Modal -->
+                <div v-if="selectedField" class="modal" @click.self="selectedField = null">
+                    <div class="modal-content">
+                        <span class="close" @click="selectedField = null">&times;</span>
+                        <h2>🏟️ {{ selectedField.name }}</h2>
+                        <p><strong>{{ getSportIcon(selectedField.sport) }} Sport:</strong> {{ getSportName(selectedField.sport) }}</p>
+                        <p><strong>📍 Address:</strong> {{ selectedField.address }}</p>
+                        
+                        <div class="form-group">
+                            <label for="field-date">📅 Select Date:</label>
+                            <input id="field-date" v-model="selectedDate" @change="loadSlots" type="date" :min="today">
+                        </div>
+
+                        <div v-if="slots.length > 0">
+                            <h3>⏰ Available Times</h3>
+                            <div class="slots-grid">
+                                <div v-for="(slot, index) in slots" :key="index" 
+                                     :class="['slot', slot.is_available ? 'available' : 'booked']">
+                                    <p>{{ formatTime(slot.start_time) }} - {{ formatTime(slot.end_time) }}</p>
+                                    <button 
+                                        v-if="slot.is_available && user" 
+                                        @click="bookSlot(slot)"
+                                        class="btn btn-small btn-success">
+                                        ✅ Book
+                                    </button>
+                                    <button 
+                                        v-if="!slot.is_available && user && slot.booking_id" 
+                                        @click="cancelBooking(slot.booking_id)"
+                                        class="btn btn-small btn-danger">
+                                        ❌ Cancel
+                                    </button>
+                                    <span v-if="!slot.is_available && !user" class="badge badge-danger">🔒 Booked</span>
+                                    <span v-if="slot.is_available && !user" class="info-text">🔑 Login to book</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tournaments View -->
+            <div v-if="currentView === 'tournaments'">
+                <div class="header-row">
+                    <h2>🏆 Tournaments</h2>
+                    <button v-if="user" @click="showCreateTournament = true" class="btn btn-primary">
+                        ➕ Create Tournament
+                    </button>
+                </div>
+
+                <div class="search-bar">
+                    <input 
+                        v-model="searchQuery" 
+                        @input="searchTournaments" 
+                        type="text" 
+                        placeholder="🔍 Search tournaments by name or sport..."
+                        class="search-input">
+                </div>
+
+                <div class="grid">
+                    <div v-for="tournament in tournaments" :key="tournament.id" class="card">
+                        <h3>🏆 {{ tournament.name }}</h3>
+                        <p><strong>{{ getSportIcon(tournament.sport) }} Sport:</strong> {{ getSportName(tournament.sport) }}</p>
+                        <p><strong>👥 Teams:</strong> Max {{ tournament.max_teams }}</p>
+                        <p><strong>📅 Start Date:</strong> {{ formatDate(tournament.start_date) }}</p>
+                        <p><strong>📊 Status:</strong> 
+                            <span :class="['badge', tournament.status === 'active' ? 'badge-success' : 'badge-info']">
+                                {{ tournament.status === 'active' ? '✅ Active' : '🏁 Completed' }}
+                            </span>
+                        </p>
+                        <button @click="viewTournamentDetails(tournament.id)" class="btn btn-primary">📋 Details</button>
+                    </div>
+                </div>
+
+                <!-- Create Tournament Modal -->
+                <div v-if="showCreateTournament" class="modal" @click.self="showCreateTournament = false">
+                    <div class="modal-content">
+                        <span class="close" @click="showCreateTournament = false">&times;</span>
+                        <h2>Create New Tournament</h2>
+                        <form @submit.prevent="createTournament">
+                            <div class="form-group">
+                                <label for="create-tournament-name">Tournament Name:</label>
+                                <input id="create-tournament-name" v-model="tournamentForm.name" type="text" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="create-tournament-sport">Sport:</label>
+                                <select id="create-tournament-sport" v-model="tournamentForm.sport" required>
+                                    <option value="football">Football</option>
+                                    <option value="volleyball">Volleyball</option>
+                                    <option value="basketball">Basketball</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="create-tournament-max-teams">Maximum Number of Teams:</label>
+                                <input id="create-tournament-max-teams" v-model.number="tournamentForm.max_teams" type="number" min="2" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="create-tournament-start-date">Start Date:</label>
+                                <input id="create-tournament-start-date" v-model="tournamentForm.start_date" type="date" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Create</button>
+                            <p class="error" v-if="error">{{ error }}</p>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Edit Tournament Modal -->
+                <div v-if="showEditTournamentForm" class="modal" @click.self="showEditTournamentForm = false">
+                    <div class="modal-content">
+                        <span class="close" @click="showEditTournamentForm = false">&times;</span>
+                        <h2>Edit Tournament</h2>
+                        <form @submit.prevent="updateTournament">
+                            <div class="form-group">
+                                <label for="edit-tournament-name">Tournament Name:</label>
+                                <input id="edit-tournament-name" v-model="editTournamentForm.name" type="text" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-tournament-sport">Sport:</label>
+                                <select id="edit-tournament-sport" v-model="editTournamentForm.sport" required>
+                                    <option value="football">Football</option>
+                                    <option value="volleyball">Volleyball</option>
+                                    <option value="basketball">Basketball</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-tournament-max-teams">Maximum Number of Teams:</label>
+                                <input id="edit-tournament-max-teams" v-model.number="editTournamentForm.max_teams" type="number" min="2" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-tournament-start-date">Start Date:</label>
+                                <input id="edit-tournament-start-date" v-model="editTournamentForm.start_date" type="date" required>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Save Changes</button>
+                                <button type="button" @click="showEditTournamentForm = false" class="btn">Cancel</button>
+                            </div>
+                            <p class="error" v-if="error">{{ error }}</p>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Tournament Details Modal -->
+                <div v-if="selectedTournament" class="modal" @click.self="selectedTournament = null">
+                    <div class="modal-content large">
+                        <span class="close" @click="selectedTournament = null">&times;</span>
+                        <div class="tournament-header">
+                            <h2>{{ selectedTournament.name }}</h2>
+                            <div v-if="isCreator(selectedTournament)" class="tournament-actions">
+                                <button @click="showEditTournament" class="btn btn-secondary">
+                                    ✏️ Edit
+                                </button>
+                                <button @click="confirmDeleteTournament" class="btn btn-danger">
+                                    🗑️ Delete
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="tournament-info">
+                            <p><strong>{{ getSportIcon(selectedTournament.sport) }} Sport:</strong> {{ getSportName(selectedTournament.sport) }}</p>
+                            <p><strong>👤 Creator:</strong> {{ selectedTournament.creator_name }} {{ selectedTournament.creator_surname }}</p>
+                            <p><strong>📅 Start Date:</strong> {{ formatDate(selectedTournament.start_date) }}</p>
+                            <p><strong>👥 Teams:</strong> {{ selectedTournament.teams.length }} / {{ selectedTournament.max_teams }}</p>
+                        </div>
+
+                        <div class="tabs">
+                            <button @click="tournamentTab = 'teams'" 
+                                    :class="['tab', tournamentTab === 'teams' ? 'active' : '']">
+                                Teams
+                            </button>
+                            <button @click="tournamentTab = 'matches'" 
+                                    :class="['tab', tournamentTab === 'matches' ? 'active' : '']">
+                                Matches
+                            </button>
+                            <button @click="tournamentTab = 'standings'" 
+                                    :class="['tab', tournamentTab === 'standings' ? 'active' : '']">
+                                Standings
+                            </button>
+                        </div>
+
+                        <!-- Teams Tab -->
+                        <div v-if="tournamentTab === 'teams'">
+                            <div v-if="isCreator(selectedTournament)" class="action-bar">
+                                <button @click="showAddTeam = true" class="btn btn-primary">+ Add Team</button>
+                            </div>
+                            
+                            <div v-for="team in selectedTournament.teams" :key="team.id" class="team-card">
+                                <h4>{{ team.name }}</h4>
+                                
+                                <div v-if="team.players.length > 0">
+                                    <div class="players-toggle" @click="togglePlayers(team.id)">
+                                        <strong>👥 Players ({{ team.players.length }})</strong>
+                                        <span class="toggle-icon" :class="{ open: expandedTeams.includes(team.id) }">▼</span>
+                                    </div>
+                                    <div class="players-list" :class="{ open: expandedTeams.includes(team.id) }">
+                                        <ul>
+                                            <li v-for="player in team.players" :key="player.id">
+                                                <strong>👤</strong> 
+                                                <span>{{ player.name }} {{ player.surname }}</span>
+                                                <span v-if="player.jersey_number" class="jersey-number">#{{ player.jersey_number }}</span>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <div v-else>
+                                    <p class="info-text">No players yet</p>
+                                </div>
+                                
+                                <button v-if="isCreator(selectedTournament)" 
+                                        @click="showAddPlayer(team.id)" 
+                                        class="btn btn-small">
+                                    + Add Player
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Matches Tab -->
+                        <div v-if="tournamentTab === 'matches'">
+                            <div v-if="isCreator(selectedTournament)" class="action-bar">
+                                <button @click="generateMatches(selectedTournament.id)" class="btn btn-primary">
+                                    Generate Schedule
+                                </button>
+                            </div>
+                            
+                            <div v-if="selectedTournament.matches.length === 0" class="info-message">
+                                <p v-if="isCreator(selectedTournament)">📋 No matches yet. Add at least 2 teams and click "Generate Schedule".</p>
+                                <p v-else>📋 No matches yet.</p>
+                            </div>
+                            
+                            <div v-for="match in selectedTournament.matches" :key="match.id" class="match-card">
+                                <div class="match-header">
+                                    <span class="match-status" :class="match.status">
+                                        {{ match.status === 'played' ? '✅ Played' : '⏳ Upcoming' }}
+                                    </span>
+                                </div>
+                                
+                                <div class="match-teams">
+                                    <span class="team">{{ match.team1_name }}</span>
+                                    <span class="vs">VS</span>
+                                    <span class="team">{{ match.team2_name }}</span>
+                                </div>
+                                
+                                <div v-if="match.status === 'played'" class="match-score">
+                                    <strong>{{ match.team1_score }} - {{ match.team2_score }}</strong>
+                                </div>
+                                
+                                <div class="match-details">
+                                    <div v-if="match.match_date" class="match-info">
+                                        📅 <strong>Date:</strong> {{ formatDate(match.match_date) }}
+                                    </div>
+                                    <div v-else class="match-info text-muted">
+                                        📅 Date to be generated
+                                    </div>
+                                    
+                                    <div v-if="match.field_name" class="match-info">
+                                        🏟️ <strong>Field:</strong> {{ match.field_name }}
+                                    </div>
+                                    <div v-else class="match-info text-muted">
+                                        🏟️ Field to be assigned
+                                    </div>
+                                </div>
+                                
+                                <div v-if="isCreator(selectedTournament)" class="match-actions">
+                                    <button v-if="match.status === 'upcoming' && canEnterResult(match)" 
+                                            @click="showEnterResult(match)" 
+                                            class="btn btn-small btn-primary">
+                                        ⚽ Enter Result
+                                    </button>
+                                    <button v-if="match.status === 'played'" 
+                                            @click="showEnterResult(match)" 
+                                            class="btn btn-small">
+                                        ✏️ Edit Result
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Standings Tab -->
+                        <div v-if="tournamentTab === 'standings'">
+                            <table class="standings-table">
+                                <thead>
+                                    <tr>
+                                        <th>Pos</th>
+                                        <th>Team</th>
+                                        <th>Points</th>
+                                        <th>MP</th>
+                                        <th>GF</th>
+                                        <th>GA</th>
+                                        <th>GD</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="(standing, index) in standings" :key="standing.id">
+                                        <td>{{ index + 1 }}</td>
+                                        <td><strong>{{ standing.team_name }}</strong></td>
+                                        <td><strong>{{ standing.points }}</strong></td>
+                                        <td>{{ standing.matches_played }}</td>
+                                        <td>{{ standing.goals_scored }}</td>
+                                        <td>{{ standing.goals_conceded }}</td>
+                                        <td :class="standing.goal_difference >= 0 ? 'positive' : 'negative'">
+                                            {{ standing.goal_difference > 0 ? '+' : '' }}{{ standing.goal_difference }}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Add Team Modal -->
+                        <div v-if="showAddTeam" class="modal-overlay" @click.self="showAddTeam = false">
+                            <div class="modal-inner">
+                                <h3>Add Team</h3>
+                                <form @submit.prevent="addTeam">
+                                    <div class="form-group">
+                                        <label for="add-team-name">Team Name:</label>
+                                        <input id="add-team-name" v-model="teamForm.name" type="text" required>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary">Add</button>
+                                    <button type="button" @click="showAddTeam = false" class="btn">Cancel</button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- Add Player Modal -->
+                        <div v-if="showAddPlayerForm" class="modal-overlay" @click.self="showAddPlayerForm = false">
+                            <div class="modal-inner">
+                                <h3>Add Player</h3>
+                                <form @submit.prevent="addPlayer">
+                                    <div class="form-group">
+                                        <label for="add-player-name">First Name:</label>
+                                        <input id="add-player-name" v-model="playerForm.name" type="text" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="add-player-surname">Last Name:</label>
+                                        <input id="add-player-surname" v-model="playerForm.surname" type="text" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="add-player-jersey">Jersey Number (optional):</label>
+                                        <input id="add-player-jersey" v-model.number="playerForm.jersey_number" type="number">
+                                    </div>
+                                    <button type="submit" class="btn btn-primary">Add</button>
+                                    <button type="button" @click="showAddPlayerForm = false" class="btn">Cancel</button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- Enter Result Modal -->
+                        <div v-if="showResultForm" class="modal-overlay" @click.self="showResultForm = false">
+                            <div class="modal-inner">
+                                <h3>{{ resultForm.match_id ? 'Enter/Edit Result' : 'Result' }}</h3>
+                                <p><strong>{{ resultForm.team1_name }} vs {{ resultForm.team2_name }}</strong></p>
+                                <form @submit.prevent="enterResult">
+                                    <div class="form-group">
+                                        <label for="result-team1-score">{{ resultForm.team1_name }}:</label>
+                                        <input id="result-team1-score" v-model.number="resultForm.team1_score" type="number" min="0" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="result-team2-score">{{ resultForm.team2_name }}:</label>
+                                        <input id="result-team2-score" v-model.number="resultForm.team2_score" type="number" min="0" required>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary">Save Result</button>
+                                    <button type="button" @click="showResultForm = false" class="btn">Cancel</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Delete Confirmation Modal -->
+                <div v-if="showDeleteConfirm" class="modal" @click.self="showDeleteConfirm = false">
+                    <div class="modal-content">
+                        <span class="close" @click="showDeleteConfirm = false">&times;</span>
+                        <h2>⚠️ Confirm Deletion</h2>
+                        <p class="warning-message">
+                            Are you sure you want to delete the tournament <strong>{{ selectedTournament?.name }}</strong>?
+                        </p>
+                        <p class="text-muted">
+                            This action will permanently delete:
+                        </p>
+                        <ul class="warning-list">
+                            <li>All teams and players</li>
+                            <li>All matches and results</li>
+                            <li>The tournament standings</li>
+                        </ul>
+                        <p class="error"><strong>This action cannot be undone!</strong></p>
+                        <div class="form-actions">
+                            <button @click="deleteTournament" class="btn btn-danger">Yes, Delete</button>
+                            <button @click="showDeleteConfirm = false" class="btn">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Users View -->
+            <div v-if="currentView === 'users'">
+                <h2>👥 Users</h2>
+                <div class="search-bar">
+                    <input 
+                        v-model="searchQuery" 
+                        @input="searchUsers" 
+                        type="text" 
+                        placeholder="Search users..."
+                        class="search-input">
+                </div>
+
+                <div class="grid">
+                    <div v-for="usr in users" :key="usr.id" class="card">
+                        <h3>{{ usr.name }} {{ usr.surname }}</h3>
+                        <p><strong>Username:</strong> @{{ usr.username }}</p>
+                        <p><strong>Tournaments Created:</strong> {{ usr.tournaments.length }}</p>
+                        <div v-if="usr.tournaments.length > 0">
+                            <p><strong>Tournaments:</strong></p>
+                            <ul class="tournament-list">
+                                <li v-for="t in usr.tournaments" :key="t.id">
+                                    {{ t.name }} ({{ getSportName(t.sport) }})
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Teams View -->
+            <div v-if="currentView === 'teams'">
+                <h2>⚽ Teams</h2>
+                <div class="search-bar">
+                    <input 
+                        v-model="searchQuery" 
+                        @input="searchTeams" 
+                        type="text" 
+                        placeholder="🔍 Search teams by name..."
+                        class="search-input">
+                </div>
+
+                <div class="grid">
+                    <div v-for="team in teams" :key="team.id" class="card team-info-card">
+                        <div class="team-info-header">
+                            <h3>⚽ {{ team.name }}</h3>
+                        </div>
+                        <div class="team-info-body">
+                            <div class="info-row">
+                                <span class="info-label">🏆 Tournament:</span>
+                                <span class="info-value">{{ team.tournament_name }}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="info-label">{{ getSportIcon(team.sport) }} Sport:</span>
+                                <span class="info-value">{{ getSportName(team.sport) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Players View -->
+            <div v-if="currentView === 'players'">
+                <h2>👤 Players</h2>
+                <div class="search-bar">
+                    <input 
+                        v-model="searchQuery" 
+                        @input="searchPlayers" 
+                        type="text" 
+                        placeholder="🔍 Search players by name..."
+                        class="search-input">
+                </div>
+
+                <div class="grid">
+                    <div v-for="player in players" :key="player.id" class="card player-info-card">
+                        <div class="player-info-header">
+                            <h3>{{ player.name }} {{ player.surname }}</h3>
+                            <span v-if="player.jersey_number" class="jersey-badge">#{{ player.jersey_number }}</span>
+                        </div>
+                        <div class="player-info-body">
+                            <div class="info-row">
+                                <span class="info-label">⚽ Team:</span>
+                                <span class="info-value">{{ player.team_name }}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="info-label">🏆 Tournament:</span>
+                                <span class="info-value">{{ player.tournament_name }}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="info-label">{{ getSportIcon(player.sport) }} Sport:</span>
+                                <span class="info-value">{{ getSportName(player.sport) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Success Message -->
+        <div v-if="successMessage" class="toast success">
+            {{ successMessage }}
+        </div>
+
+        <!-- Error Message -->
+        <div v-if="error" class="toast error">
+            {{ error }}
+        </div>
+
+        <!-- News Ticker -->
+        <div v-if="newsTickerItems.length > 0" class="news-ticker">
+            <div class="ticker-label">📰 LATEST NEWS</div>
+            <div class="ticker-wrap">
+                <div class="ticker-content">
+                    <span v-for="(item, index) in newsTickerItems" :key="index" class="ticker-item">
+                        {{ item }}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js?v=2.0"></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+services:
+  # PostgreSQL Database
+  db-barberi:
+    image: postgres:15-alpine
+    container_name: sports-db-barberi
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data-barberi:/var/lib/postgresql/data
+      - ./database/init_3nf.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - sports-network-barberi
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Node.js Server
+  server-barberi:
+    build:
+      context: ./server
+      dockerfile: ../Dockerfile.server
+    container_name: sports-server-barberi
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      DB_HOST: db-barberi
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      PORT: ${SERVER_PORT:-3000}
+    ports:
+      - "${SERVER_PORT:-3000}:3000"
+    depends_on:
+      db-barberi:
+        condition: service_healthy
+    networks:
+      - sports-network-barberi
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+
+  # Client (nginx serving static files)
+  client-barberi:
+    build:
+      context: ./client
+      dockerfile: ../Dockerfile.client
+    container_name: sports-client-barberi
+    ports:
+      - "8080:80"
+    depends_on:
+      - server-barberi
+    networks:
+      - sports-network-barberi
+
+volumes:
+  postgres-data-barberi:
+    driver: local
+
+networks:
+  sports-network-barberi:
+    driver: bridge

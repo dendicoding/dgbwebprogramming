@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions name="SportsService"
+    targetNamespace="http://localhost:3000/soap"
+    xmlns="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:tns="http://localhost:3000/soap"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+    <types>
+        <xsd:schema targetNamespace="http://localhost:3000/soap">
+            <!-- Tournament Info Type -->
+            <xsd:complexType name="TournamentInfo">
+                <xsd:sequence>
+                    <xsd:element name="id" type="xsd:int"/>
+                    <xsd:element name="name" type="xsd:string"/>
+                    <xsd:element name="sport" type="xsd:string"/>
+                    <xsd:element name="max_teams" type="xsd:int"/>
+                    <xsd:element name="teams_count" type="xsd:int"/>
+                </xsd:sequence>
+            </xsd:complexType>
+
+            <!-- Get Tournament Stats Request -->
+            <xsd:element name="GetTournamentStatsRequest">
+                <xsd:complexType>
+                    <xsd:sequence>
+                        <xsd:element name="tournament_id" type="xsd:int"/>
+                    </xsd:sequence>
+                </xsd:complexType>
+            </xsd:element>
+
+            <!-- Get Tournament Stats Response -->
+            <xsd:element name="GetTournamentStatsResponse">
+                <xsd:complexType>
+                    <xsd:sequence>
+                        <xsd:element name="tournament" type="tns:TournamentInfo"/>
+                        <xsd:element name="total_matches" type="xsd:int"/>
+                        <xsd:element name="played_matches" type="xsd:int"/>
+                        <xsd:element name="total_players" type="xsd:int"/>
+                    </xsd:sequence>
+                </xsd:complexType>
+            </xsd:element>
+        </xsd:schema>
+    </types>
+
+    <!-- Messages -->
+    <message name="GetTournamentStatsInput">
+        <part name="parameters" element="tns:GetTournamentStatsRequest"/>
+    </message>
+    <message name="GetTournamentStatsOutput">
+        <part name="parameters" element="tns:GetTournamentStatsResponse"/>
+    </message>
+
+    <!-- Port Type -->
+    <portType name="SportsServicePortType">
+        <operation name="GetTournamentStats">
+            <input message="tns:GetTournamentStatsInput"/>
+            <output message="tns:GetTournamentStatsOutput"/>
+        </operation>
+    </portType>
+
+    <!-- Binding -->
+    <binding name="SportsServiceBinding" type="tns:SportsServicePortType">
+        <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+        <operation name="GetTournamentStats">
+            <soap:operation soapAction="GetTournamentStats"/>
+            <input>
+                <soap:body use="literal"/>
+            </input>
+            <output>
+                <soap:body use="literal"/>
+            </output>
+        </operation>
+    </binding>
+
+    <!-- Service -->
+    <service name="SportsService">
+        <documentation>Sports Fields and Tournaments SOAP Service</documentation>
+        <port name="SportsServicePort" binding="tns:SportsServiceBinding">
+            <soap:address location="http://localhost:3000/soap"/>
+        </port>
+    </service>
+</definitions>

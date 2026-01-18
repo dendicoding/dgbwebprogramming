@@ -1,0 +1,67 @@
+# Dependencies
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json
+yarn.lock
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Test files
+tests/
+*.test.js
+*.spec.js
+__tests__/
+coverage/
+.pytest_cache/
+__pycache__/
+
+# Documentation
+README.md
+*.md
+!docker-compose.yml
+
+# Docker files (not needed inside containers)
+Dockerfile*
+.dockerignore
+docker-compose*.yml
+
+# Temporary files
+*.tmp
+temp/
+tmp/
+
+# Build artifacts
+dist/
+build/
+.next/
+out/
+
+# Database files (if any)
+*.db
+*.sqlite
+*.sqlite3
+database/*.sql
